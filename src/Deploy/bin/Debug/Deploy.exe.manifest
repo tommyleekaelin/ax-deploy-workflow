@@ -42,50 +42,62 @@
     </dependentAssembly>
   </dependency>
   <dependency>
-    <dependentAssembly dependencyType="install" allowDelayedBinding="true" codebase="AWSSDK.Core.dll" size="729088">
+    <dependentAssembly dependencyType="install" allowDelayedBinding="true" codebase="AWSSDK.Core.dll" size="748032">
       <assemblyIdentity name="AWSSDK.Core" version="3.3.0.0" publicKeyToken="885C28607F98E604" language="neutral" processorArchitecture="msil" />
       <hash>
         <dsig:Transforms>
           <dsig:Transform Algorithm="urn:schemas-microsoft-com:HashTransforms.Identity" />
         </dsig:Transforms>
         <dsig:DigestMethod Algorithm="http://www.w3.org/2000/09/xmldsig#sha256" />
-        <dsig:DigestValue>2m+0XdcP6KK6Tpq7IH99/gHa7JV0WlyQebkBo/DpXtM=</dsig:DigestValue>
+        <dsig:DigestValue>5HJ85SfjYI2ttuPq4UPCgwb7rZX0cyTNC0yRO4c3VLg=</dsig:DigestValue>
       </hash>
     </dependentAssembly>
   </dependency>
   <dependency>
-    <dependentAssembly dependencyType="install" allowDelayedBinding="true" codebase="AWSSDK.S3.dll" size="530944">
+    <dependentAssembly dependencyType="install" allowDelayedBinding="true" codebase="AWSSDK.S3.dll" size="538112">
       <assemblyIdentity name="AWSSDK.S3" version="3.3.0.0" publicKeyToken="885C28607F98E604" language="neutral" processorArchitecture="msil" />
       <hash>
         <dsig:Transforms>
           <dsig:Transform Algorithm="urn:schemas-microsoft-com:HashTransforms.Identity" />
         </dsig:Transforms>
         <dsig:DigestMethod Algorithm="http://www.w3.org/2000/09/xmldsig#sha256" />
-        <dsig:DigestValue>QPhqfWkvaooHiCfU5Z18Ge6IzZHvVa36smoYTO2jkes=</dsig:DigestValue>
+        <dsig:DigestValue>+YTuMa/4MQUy1BggYinZfv2GtqkSC0VaAQlTpnxSyc4=</dsig:DigestValue>
       </hash>
     </dependentAssembly>
   </dependency>
   <dependency>
-    <dependentAssembly dependencyType="install" allowDelayedBinding="true" codebase="Deploy.exe" size="227328">
+    <dependentAssembly dependencyType="install" allowDelayedBinding="true" codebase="ConfigEditor.exe" size="22528">
+      <assemblyIdentity name="ConfigEditor" version="1.0.0.0" language="neutral" processorArchitecture="x86" />
+      <hash>
+        <dsig:Transforms>
+          <dsig:Transform Algorithm="urn:schemas-microsoft-com:HashTransforms.Identity" />
+        </dsig:Transforms>
+        <dsig:DigestMethod Algorithm="http://www.w3.org/2000/09/xmldsig#sha256" />
+        <dsig:DigestValue>Ipc8d7ksrxd9eYH1Zl3ILd1sq+Kdj+kW0cjn1qR800o=</dsig:DigestValue>
+      </hash>
+    </dependentAssembly>
+  </dependency>
+  <dependency>
+    <dependentAssembly dependencyType="install" allowDelayedBinding="true" codebase="Deploy.exe" size="237568">
       <assemblyIdentity name="Deploy" version="1.5.0.0" language="neutral" processorArchitecture="x86" />
       <hash>
         <dsig:Transforms>
           <dsig:Transform Algorithm="urn:schemas-microsoft-com:HashTransforms.Identity" />
         </dsig:Transforms>
         <dsig:DigestMethod Algorithm="http://www.w3.org/2000/09/xmldsig#sha256" />
-        <dsig:DigestValue>rBKopnsftjUwkU2VhznIMggzCTOCcr6bWC04iM6IiPk=</dsig:DigestValue>
+        <dsig:DigestValue>COGGuRefH/KVuLqV1MibSv41lfynCXUlh9bT/l/+HCo=</dsig:DigestValue>
       </hash>
     </dependentAssembly>
   </dependency>
   <dependency>
-    <dependentAssembly dependencyType="install" allowDelayedBinding="true" codebase="DeployLib.dll" size="31744">
+    <dependentAssembly dependencyType="install" allowDelayedBinding="true" codebase="DeployLib.dll" size="34304">
       <assemblyIdentity name="DeployLib" version="1.0.0.0" language="neutral" processorArchitecture="x86" />
       <hash>
         <dsig:Transforms>
           <dsig:Transform Algorithm="urn:schemas-microsoft-com:HashTransforms.Identity" />
         </dsig:Transforms>
         <dsig:DigestMethod Algorithm="http://www.w3.org/2000/09/xmldsig#sha256" />
-        <dsig:DigestValue>y1o93xeihtlDWFzM0ZuDlvD67QWruFFZfPhcUTvt+LI=</dsig:DigestValue>
+        <dsig:DigestValue>zoaMfL0MbOonC1azNQZshTrag5cHL2KyomfmlK4UOD8=</dsig:DigestValue>
       </hash>
     </dependentAssembly>
   </dependency>
@@ -121,7 +133,19 @@
           <dsig:Transform Algorithm="urn:schemas-microsoft-com:HashTransforms.Identity" />
         </dsig:Transforms>
         <dsig:DigestMethod Algorithm="http://www.w3.org/2000/09/xmldsig#sha256" />
-        <dsig:DigestValue>xI/NmIXBYwHOFhIRjPyLdYDAoTfuTrrpdbLl+yYbz7o=</dsig:DigestValue>
+        <dsig:DigestValue>HEKSusuifMU/Dpo/ewEouJ5fCrvxiMm/eXToTIpLjJQ=</dsig:DigestValue>
+      </hash>
+    </dependentAssembly>
+  </dependency>
+  <dependency>
+    <dependentAssembly dependencyType="install" allowDelayedBinding="true" codebase="YamlDotNet.dll" size="298496">
+      <assemblyIdentity name="YamlDotNet" version="18.0.0.0" publicKeyToken="EC19458F3C15AF5E" language="neutral" processorArchitecture="msil" />
+      <hash>
+        <dsig:Transforms>
+          <dsig:Transform Algorithm="urn:schemas-microsoft-com:HashTransforms.Identity" />
+        </dsig:Transforms>
+        <dsig:DigestMethod Algorithm="http://www.w3.org/2000/09/xmldsig#sha256" />
+        <dsig:DigestValue>nA7p7JA6RPlOhDacGpYdixZhKlODeENVkWCimapY/Vc=</dsig:DigestValue>
       </hash>
     </dependentAssembly>
   </dependency>

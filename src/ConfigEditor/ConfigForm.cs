@@ -6,6 +6,7 @@ using System.Linq;
 using System.Text;
 using System.Windows.Forms;
 using DeployLib;
+using System.Drawing;
 
 namespace ConfigEditor
 {
@@ -14,6 +15,9 @@ namespace ConfigEditor
         // Same file that ax-deploy reads at startup: Documents\AX3\config.ini
         private readonly string configFile = Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "AX3", "config.ini");
+
+        // Station number of this PC (config.ini: station=1), created in code (see constructor)
+        private readonly NumericUpDown numericStation = new NumericUpDown();
 
         // Entry in a selection list: shows Text, stores Value
         private class Option
@@ -27,6 +31,20 @@ namespace ConfigEditor
         public ConfigForm()
         {
             InitializeComponent();
+
+            // The old scanner options are no longer used: hide them and show the station number instead
+            checkScanDevices.Visible = false;
+            checkTestMode.Visible = false;
+            var labelStation = new Label { Text = "Station number", AutoSize = true, Location = new Point(15, 58) };
+            numericStation.Location = new Point(130, 56);
+            numericStation.Size = new Size(60, 20);
+            numericStation.Minimum = 1;
+            numericStation.Maximum = 999;
+            var labelStationHint = new Label { Text = "Each PC running AX-Deploy needs its own number", AutoSize = true, ForeColor = Color.Gray, Location = new Point(196, 58) };
+            groupDevice.Controls.Add(labelStation);
+            groupDevice.Controls.Add(numericStation);
+            groupDevice.Controls.Add(labelStationHint);
+
             FillLists();
 
             // Connect buttons and fields to the methods below
@@ -114,7 +132,6 @@ namespace ConfigEditor
             // Helper functions: value from config.ini, or a default if missing/invalid
             string GetString(string key, string def) { return values.TryGetValue(key, out string v) ? v : def; }
             int GetInt(string key, int def) { return values.TryGetValue(key, out string v) && int.TryParse(v, out int i) ? i : def; }
-            bool GetBool(string key, bool def) { return values.TryGetValue(key, out string v) && bool.TryParse(v, out bool b) ? b : def; }
 
             textTitle.Text = GetString("title", "");
             textWelcome.Text = GetString("welcome", "");
@@ -137,8 +154,7 @@ namespace ConfigEditor
             }
 
             numericBattery.Value = Math.Max(numericBattery.Minimum, Math.Min(numericBattery.Maximum, GetInt("battery", 85)));
-            checkScanDevices.Checked = GetBool("scandevices", false);
-            checkTestMode.Checked = GetBool("testmode", false);
+            numericStation.Value = Math.Max(1, Math.Min(999, GetInt("station", 1)));
             textFolder.Text = GetString("workingdirectory", "");
 
             UpdateWarning();
@@ -220,8 +236,9 @@ namespace ConfigEditor
                 { "gyro", SelectedValue(comboGyro).ToString() },
                 { "duration", DurationHours().ToString() },
                 { "battery", ((int)numericBattery.Value).ToString() },
-                { "scandevices", checkScanDevices.Checked ? "true" : "false" },
-                { "testmode", checkTestMode.Checked ? "true" : "false" },
+                { "station", ((int)numericStation.Value).ToString() },
+                { "scandevices", "false" },     // scanner workflow is no longer supported
+                { "testmode", "false" },        // scanner workflow is no longer supported
             };
             if (folder.Length > 0) { newValues["workingdirectory"] = folder; }
 

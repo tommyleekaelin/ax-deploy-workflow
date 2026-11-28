@@ -90,6 +90,8 @@ namespace Deploy
         protected IDictionary<Device.DeviceState, StateGroup> stateGroups = new Dictionary<Device.DeviceState, StateGroup>();
 
         private Deployer deployer;
+        private SensorNames sensorNames = new SensorNames();
+
         protected IDictionary<string, string> configuration;
         protected bool ScanDevices { get; set; }
         protected bool AutoDownload { get; set; }
@@ -148,9 +150,14 @@ namespace Deploy
                 this.Close();
             }
 
+            // Sensor names are kept next to config.ini (Documents\AX3\sensors.yaml)
+            string sensorNamesFile = Path.Combine(WorkingDirectory, "sensors.yaml");
+
             // Configuration
             configuration = ReadConfiguration();
 
+            // Sensor names (sensor ID -> name)
+            sensorNames.Load(sensorNamesFile);
 
             // Create the working directory from config.ini if it does not exist yet
             if (!Directory.Exists(WorkingDirectory))
@@ -181,8 +188,11 @@ namespace Deploy
             // Scan devices?
             bool scanDevices = DEFAULT_SCAN_DEVICES;
             if (configuration.TryGetValue("scandevices", out string scanDevicesString)) { bool.TryParse(scanDevicesString, out scanDevices); }
-            ScanDevices = scanDevices;
-            Console.WriteLine($"ScanDevices={scanDevices}");
+            // Scanning is no longer supported (no scanner): always off, even if config.ini says otherwise
+            if (scanDevices) { Console.WriteLine("WARNING: scandevices=true is not supported any more and is ignored."); }
+            ScanDevices = false;
+
+            Console.WriteLine($"ScanDevices={ScanDevices}");
 
             // Automatically download
             bool autoDownload = DEFAULT_AUTO_DOWNLOAD;
@@ -211,8 +221,23 @@ namespace Deploy
 
             // Show the recording settings in the window title, so staff always sees them
             string gyroText = Configuration.DefaultGyro > 0 ? $"gyro {Configuration.DefaultGyro} dps" : "gyro off";
-            string durationText = Configuration.DefaultDurationHours % 24 == 0 ? $"{Configuration.DefaultDurationHours / 24} days" : $"{Configuration.DefaultDurationHours} hours";
+            int durationHours = Configuration.DefaultDurationHours;
+            string durationText = durationHours % 24 == 0
+                ? (durationHours == 24 ? "1 day" : $"{durationHours / 24} days")
+                : (durationHours == 1 ? "1 hour" : $"{durationHours} hours");
             this.Text = this.Text + $"  |  {Configuration.DefaultRate} Hz, +/-{Configuration.DefaultRange} g, {gyroText}, {durationText}";
+
+            // Station number of this PC (config.ini: station=1). Every PC running AX-Deploy needs its own number.
+            if (configuration.TryGetValue("station", out string stationString) && int.TryParse(stationString, out int station) && station >= 1 && station <= 999)
+            {
+                StationNumber = station;
+                Console.WriteLine($"Station={StationNumber}");
+            }
+            else
+            {
+                Console.WriteLine($"WARNING: No valid station number in config.ini (station=1..999), using {StationNumber}.");
+            }
+            this.Text = this.Text + $"  |  Station {StationNumber}";
 
             // Test mode: also accept legacy configuration codes (e.g. 100042b26100609d1)
             bool testMode = false;
@@ -225,6 +250,9 @@ namespace Deploy
             typeof(System.Windows.Forms.Control)
                 .GetProperty("DoubleBuffered", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)
                 .SetValue(listViewDevices, true, null);
+
+            // Double-click (or Enter) on a sensor in the list starts its configuration
+            listViewDevices.ItemActivate += listViewDevices_ItemActivate;
 
             // Cancel Windows auto-play
             queryCancelAutoPlayID = RegisterWindowMessage("QueryCancelAutoPlay");
@@ -326,24 +354,31 @@ namespace Deploy
             }
         }
 
-        // Append one line to the deployment log (CSV, ';' separated for Excel) in the working directory
-        protected void AppendDeploymentLog(string eventName, Device device, string file)
+        // Deployment log (CSV, ';' separated for Excel) in the working directory
+        private string DeploymentLogFile
+        {
+            get { return Path.Combine(WorkingDirectory, "deployment_log.csv"); }
+        }
+
+        // Append one line to the deployment log
+        protected void AppendDeploymentLog(string eventName, Device device, string position, string file)
         {
             try
             {
-                string logFile = Path.Combine(WorkingDirectory, "deployment_log.csv");
-                bool isNew = !File.Exists(logFile);
-                using (StreamWriter writer = new StreamWriter(logFile, true, Encoding.UTF8))
+                bool isNew = !File.Exists(DeploymentLogFile);
+                using (StreamWriter writer = new StreamWriter(DeploymentLogFile, true, Encoding.UTF8))
                 {
                     if (isNew)
                     {
-                        writer.WriteLine("Timestamp;Event;Patient;Device;RecordingStart;RecordingEnd;File");
+                        writer.WriteLine("Timestamp;Event;Deployment;SensorName;SensorId;Position;RecordingStart;RecordingEnd;File");
                     }
                     writer.WriteLine(string.Join(";",
                         DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss"),
                         eventName,
-                        device.SessionId,
+                        FormatDeploymentFromSessionId(device.SessionId),
+                        sensorNames.GetName(device.Id) ?? "",
                         device.Id,
+                        position ?? "",
                         device.StartTime.ToString("yyyy-MM-dd HH:mm:ss"),
                         device.StopTime.ToString("yyyy-MM-dd HH:mm:ss"),
                         file));
@@ -355,15 +390,52 @@ namespace Deploy
             }
         }
 
+        // Wear position of a deployment, from its "issued" line in the deployment log (null if not found)
+        protected string FindPositionInDeploymentLog(string deployment)
+        {
+            try
+            {
+                if (!File.Exists(DeploymentLogFile)) { return null; }
+                string position = null;
+                // FileShare.ReadWrite: still readable while the file is open elsewhere (e.g. Excel)
+                using (var stream = new FileStream(DeploymentLogFile, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
+                using (var reader = new StreamReader(stream, Encoding.UTF8))
+                {
+                    string line;
+                    while ((line = reader.ReadLine()) != null)
+                    {
+                        string[] parts = line.Split(';');
+                        if (parts.Length >= 6 && parts[1] == "issued" && parts[2] == deployment)
+                        {
+                            position = parts[5];    // the last matching entry wins
+                        }
+                    }
+                }
+                return string.IsNullOrEmpty(position) ? null : position;
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine("ERROR: Could not read deployment log: " + ex.Message);
+                return null;
+            }
+        }
+
         public void StartDownloading(Device device)
         {
             string ext = ".cwa";
             string part = ".part";
 
-            // File name: Patient_<patient>_Sensor_<device>_<recording start date>
+            // File name: <deployment>_Sensor-<name>-<id>_<position>_<recording start date>
+            // e.g. D1-00137_Sensor-Berta-6030111_LeftAnkle_2026-11-25
             // (falls back to today if the device has no valid start time)
             DateTime recordingStart = (device.StartTime > DateTime.MinValue && device.StartTime < DateTime.MaxValue) ? device.StartTime : DateTime.Now;
-            string basename = $"Patient_{device.SessionId}_Sensor_{device.Id}_{recordingStart:yyyy-MM-dd}";
+            string deployment = FormatDeploymentFromSessionId(device.SessionId);
+            string sensorName = sensorNames.GetName(device.Id);
+            string position = FindPositionInDeploymentLog(deployment);
+            string basename = deployment
+                            + "_Sensor-" + (sensorName != null ? ToFilePart(sensorName) + "-" : "") + device.Id
+                            + (position != null ? "_" + ToFilePart(position) : "")
+                            + $"_{recordingStart:yyyy-MM-dd}";
 
             string filename;
 
@@ -386,7 +458,7 @@ namespace Deploy
             Console.WriteLine("DOWNLOAD: " + device.Id + ", downloading... " + partFilename + " ...to... " + filename);
 
             device.BeginDownloading(partFilename, filename);
-            AppendDeploymentLog("returned", device, Path.GetFileName(filename));
+            AppendDeploymentLog("returned", device, position, Path.GetFileName(filename));
         }
 
         // State management
@@ -403,6 +475,15 @@ namespace Deploy
 
         // Device that the waiting configuration belongs to, -1 = none
         int awaitingDeviceId = -1;
+
+
+        // LED flash code for the sensor that is selected in the list (yellow / off)
+        static readonly int[] IDENTIFY_FLASH = new int[] { 6, 0 };
+
+        // Wear positions offered in the confirmation dialog
+        static readonly string[] WEAR_POSITIONS = new string[] { "Lower back", "Left ankle", "Right ankle" };
+        // Wear position chosen for the sensor that is currently being configured
+        private string awaitingPosition = null;
 
         public void UpdateDeviceListItem(Device device, bool remove = false)
         {
@@ -424,11 +505,10 @@ namespace Deploy
                     if (ScanDevices)
                     {
                         configureControl.SetMessage("Removed configured device #" + device.Id + ", waiting to scan device.", ConfigureControl.MessageType.MESSAGE_TYPE_INFO);
-                        // lastDeviceConfigured = lastDeviceConfigured;
                     }
                     else
                     {
-                        configureControl.SetMessage("Removed configured device #" + device.Id + ", ready for dispatch.", ConfigureControl.MessageType.MESSAGE_TYPE_SUCCESS);
+                        configureControl.SetMessage("Sensor " + sensorNames.GetDisplayName(device.Id) + " removed (deployment " + FormatDeploymentFromSessionId(device.SessionId) + "). You can configure the next sensor.", ConfigureControl.MessageType.MESSAGE_TYPE_SUCCESS);
                         lastDeviceConfigured = -1;
                         if (ConfigString != null)
                         {
@@ -438,7 +518,13 @@ namespace Deploy
                 }
                 else if (lastDeviceConfigured >= 0)
                 {
-                    configureControl.SetMessage("ERROR: Removed device #" + device.Id + ", but was expecting removal of configured device #" + lastDeviceConfigured + ".", ConfigureControl.MessageType.MESSAGE_TYPE_ERROR);
+                    // A configured sensor is waiting to be taken, but a different one was removed
+                    ShowWrongSensorRemovedWarning(device.Id, lastDeviceConfigured);
+                }
+                else if (awaitingDeviceId >= 0 && device.Id != awaitingDeviceId)
+                {
+                    // A sensor is being configured, but a different one was removed
+                    ShowWrongSensorRemovedWarning(device.Id, awaitingDeviceId);
                 }
                 else if (device.IsDownloading)
                 {
@@ -452,12 +538,13 @@ namespace Deploy
                 {
                     Console.WriteLine("SELECT: Selected device #" + device.Id + " was removed.");
                     selectedDeviceId = -1;
-                    configureControl.SetMessage("Selected device #" + device.Id + " was removed. Please scan a device again.", ConfigureControl.MessageType.MESSAGE_TYPE_INFO);
+                    configureControl.SetMessage("Selected sensor " + sensorNames.GetDisplayName(device.Id) + " was removed. Please select a sensor again.", ConfigureControl.MessageType.MESSAGE_TYPE_INFO);
                 }
                 if (previousState.ContainsKey(device.Id))
                 {
                     previousState.Remove(device.Id);
                 }
+                RefreshAllDeviceItems(device.Id);
 
                 UpdateStatus();
                 return;
@@ -554,15 +641,19 @@ namespace Deploy
                     Console.WriteLine("TRIGGER: Device CONFIGURED, remembering for checking scan: " + device.Id);
                     // Record ID to check against next scan
                     lastDeviceConfigured = device.Id;
-                    AppendDeploymentLog("issued", device, "");
+                    AppendDeploymentLog("issued", device, awaitingPosition, "");
                     configuredDeviceRemoved = false;
+                    string configuredText = "Sensor " + sensorNames.GetDisplayName(device.Id)
+                      + " configured: deployment " + FormatDeploymentFromSessionId(device.SessionId)
+                      + (awaitingPosition != null ? ", " + awaitingPosition : "") + ".";
+                    Console.WriteLine("CONFIGURED: " + configuredText);
                     if (ScanDevices)
                     {
-                        configureControl.SetMessage("Device configured #" + lastDeviceConfigured + " -- take flashing device and scan.", ConfigureControl.MessageType.MESSAGE_TYPE_SUCCESS);
+                        configureControl.SetMessage(configuredText + " Take the flashing sensor and scan it.", ConfigureControl.MessageType.MESSAGE_TYPE_SUCCESS);
                     }
                     else
                     {
-                        configureControl.SetMessage("Device configured #" + lastDeviceConfigured + " -- take flashing device.", ConfigureControl.MessageType.MESSAGE_TYPE_SUCCESS);
+                        configureControl.SetMessage(configuredText + " Take the flashing sensor out of the dock.", ConfigureControl.MessageType.MESSAGE_TYPE_SUCCESS);
                     }
 
                     // Notify sync
@@ -581,7 +672,15 @@ namespace Deploy
 
                     awaitingConfiguration = null;
                     awaitingDeviceId = -1;
+                    awaitingPosition = null;
+                    RefreshAllDeviceItems(device.Id);
                 }
+            }
+
+            // The sensor selected in the list blinks, so it can be found on the dock
+            if (device.Id == selectedDeviceId)
+            {
+                flash = IDENTIFY_FLASH;
             }
 
             // Issue change of LED (internally it won't issue a command if unchanged)
@@ -591,6 +690,7 @@ namespace Deploy
             }
             else if (led > -2)
             {
+                device.FlashCode = null;    // stop any previous flashing
                 device.CommandLed(led);
             }
 
@@ -620,9 +720,33 @@ namespace Deploy
             if (newGroup != item.Group) { item.Group = newGroup; }
             if (ledString != item.SubItems[0].Text) { item.SubItems[0].Text = ledString; }
             if (item.SubItems[0].ForeColor != ledColor) { item.SubItems[0].ForeColor = ledColor; }
-            if (item.SubItems[1].Text != device.Id.ToString()) { item.SubItems[1].Text = device.Id.ToString(); }
+            string displayName = sensorNames.GetDisplayName(device.Id);
+            if (item.SubItems[1].Text != displayName) { item.SubItems[1].Text = displayName; }
             if (item.SubItems[2].Text != batteryText) { item.SubItems[2].Text = batteryText; }
             if (item.SubItems[3].Text != status) { item.SubItems[3].Text = status; }
+
+            // Colours: while a sensor is selected, being configured or waiting to be removed,
+            // it is highlighted and all others are greyed out. Otherwise, sensors that are
+            // not ready to be configured are shown in grey.
+            int activeDeviceId = selectedDeviceId >= 0 ? selectedDeviceId
+                               : awaitingDeviceId >= 0 ? awaitingDeviceId
+                               : lastDeviceConfigured;
+            Color backColor = SystemColors.Window;
+            Color textColor = SystemColors.WindowText;
+            if (activeDeviceId >= 0)
+            {
+                if (device.Id == activeDeviceId) { backColor = Color.Gold; }
+                else { textColor = Color.Gray; }
+            }
+            else if (device.State != Device.DeviceState.STATE_CHARGED)
+            {
+                textColor = Color.Gray;
+            }
+            for (int i = 0; i < item.SubItems.Count; i++)
+            {
+                if (item.SubItems[i].BackColor != backColor) { item.SubItems[i].BackColor = backColor; }
+                if (i > 0 && item.SubItems[i].ForeColor != textColor) { item.SubItems[i].ForeColor = textColor; }
+            }
 
             UpdateStatus();
         }
@@ -716,13 +840,17 @@ namespace Deploy
         // this.KeyPreview = true; - capture input first (barcode reader)
         private void MainForm_KeyPress(object sender, KeyPressEventArgs e)
         {
-            if (ConfigString != null) return;
+            // Scanner input is disabled: sensors are selected in the list (double-click) only.
+            // The scanner code is kept for now but no longer receives any keys.
+            return;
+
             bool handled = false;
             // Cancel waiting for configuration
             if (e.KeyChar == 27 && (awaitingConfiguration != null || selectedDeviceId >= 0))
             {
                 awaitingConfiguration = null;
                 awaitingDeviceId = -1;
+                awaitingPosition = null;
                 selectedDeviceId = -1;
                 configureControl.SetMessage(null);
             }
@@ -772,15 +900,6 @@ namespace Deploy
             {
                 lastCheckConfigure = DateTime.UtcNow;
 
-                // Device selection expires if no patient barcode follows in time
-                if (selectedDeviceId >= 0 && (DateTime.Now - selectedAt).TotalSeconds > SELECTION_TIMEOUT_SECONDS)
-                {
-                    Console.WriteLine("SELECT: Selection of device #" + selectedDeviceId + " expired.");
-                    configureControl.SetMessage("Device selection expired. Please scan the device barcode again.", ConfigureControl.MessageType.MESSAGE_TYPE_INFO);
-                    selectedDeviceId = -1;
-                    listViewDevices.SelectedItems.Clear();
-                }
-
                 if (awaitingConfiguration != null)
                 {
                     string configMessage = ((awaitingConfiguration.Within == 0) ? "[WARNING: Already after start] " : "") + awaitingConfiguration.ToString();
@@ -792,6 +911,7 @@ namespace Deploy
                         configureControl.SetMessage("ERROR: Device #" + awaitingDeviceId + " was removed before it was configured. Please start again.", ConfigureControl.MessageType.MESSAGE_TYPE_ERROR);
                         awaitingConfiguration = null;
                         awaitingDeviceId = -1;
+                        awaitingPosition = null;
                     }
                     else if (HaveDevice(Device.DeviceState.STATE_CONFIGURING))
                     {
@@ -923,6 +1043,253 @@ namespace Deploy
                 }
             }
         }
+        // Re-apply LED and colours of all sensors in the list (e.g. after a sensor was selected)
+        protected void RefreshAllDeviceItems(int exceptDeviceId = -1)
+        {
+            List<Device> devices;
+            lock (deployer.Devices)
+            {
+                devices = new List<Device>(deployer.Devices.Values);
+            }
+            foreach (Device other in devices)
+            {
+                if (other.Id != exceptDeviceId) { UpdateDeviceListItem(other); }
+            }
+        }
+
+        // Double-click (or Enter) on a sensor in the list
+        private void listViewDevices_ItemActivate(object sender, EventArgs e)
+        {
+            if (listViewDevices.SelectedItems.Count != 1) { return; }
+            int deviceId = int.Parse(listViewDevices.SelectedItems[0].Tag.ToString());
+            StartConfigureDevice(deviceId);
+        }
+
+        // Big warning when a sensor is unplugged that is not the one being configured / just configured
+        private void ShowWrongSensorRemovedWarning(int removedId, int expectedId)
+        {
+            string removed = sensorNames.GetDisplayName(removedId);
+            string expected = sensorNames.GetDisplayName(expectedId);
+            Console.WriteLine($"WARNING: Wrong sensor removed: {removed}, expected {expected}.");
+            configureControl.SetMessage($"WRONG SENSOR REMOVED: {removed}. Plug it back in. The sensor to take is {expected}.", ConfigureControl.MessageType.MESSAGE_TYPE_ERROR);
+            System.Media.SystemSounds.Exclamation.Play();
+
+            // Shown after the current list update has finished, so device handling is not held up
+            BeginInvoke((MethodInvoker)delegate
+            {
+                MessageBox.Show(this,
+                    "You removed the WRONG sensor:\r\n\r\n"
+                    + "      " + removed + "\r\n\r\n"
+                    + "The sensor to take is:\r\n\r\n"
+                    + "      " + expected + "   (highlighted in the list)\r\n\r\n"
+                    + "Please plug " + removed + " back into the dock.",
+                    "Wrong sensor removed", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            });
+        }
+
+        // Station number of this PC, part of every deployment number
+        protected int StationNumber { get; set; } = 1;
+
+        // File that stores the last deployment number used on this station
+        private string DeploymentCounterFile
+        {
+            get { return Path.Combine(WorkingDirectory, $"deployment_counter_station{StationNumber}.txt"); }
+        }
+
+        // Last deployment number used on this station (0 if none yet, -1 if the file cannot be read)
+        private int ReadDeploymentCounter()
+        {
+            try
+            {
+                if (!File.Exists(DeploymentCounterFile)) { return 0; }
+                if (int.TryParse(File.ReadAllText(DeploymentCounterFile).Trim(), out int value)) { return value; }
+                Console.WriteLine("ERROR: Deployment counter file is invalid: " + DeploymentCounterFile);
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine("ERROR: Could not read deployment counter: " + ex.Message);
+            }
+            return -1;
+        }
+
+        private bool WriteDeploymentCounter(int value)
+        {
+            try
+            {
+                File.WriteAllText(DeploymentCounterFile, value.ToString());
+                return true;
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine("ERROR: Could not save deployment counter: " + ex.Message);
+                return false;
+            }
+        }
+
+        // Session ID stored on the sensor, e.g. station 1, number 137 -> 100137
+        private uint MakeSessionId(int number)
+        {
+            return (uint)(StationNumber * 100000 + number);
+        }
+
+        // Deployment number as shown to staff, e.g. "D1-00137"
+        private string FormatDeployment(int number)
+        {
+            return $"D{StationNumber}-{number:00000}";
+        }
+
+        // Deployment number from a session ID read back from a sensor, e.g. 100137 -> "D1-00137"
+        // (sensors not configured by this tool, e.g. session 0, give "Session-0")
+        private static string FormatDeploymentFromSessionId(uint sessionId)
+        {
+            if (sessionId < 100000) { return "Session-" + sessionId; }
+            return $"D{sessionId / 100000}-{sessionId % 100000:00000}";
+        }
+
+        // Text for use in file names: "Left ankle" -> "LeftAnkle" (only letters and digits)
+        private static string ToFilePart(string text)
+        {
+            StringBuilder sb = new StringBuilder();
+            bool newWord = true;
+            foreach (char c in text ?? "")
+            {
+                if (char.IsLetterOrDigit(c))
+                {
+                    sb.Append(newWord ? char.ToUpperInvariant(c) : c);
+                    newWord = false;
+                }
+                else
+                {
+                    newWord = true;
+                }
+            }
+            return sb.ToString();
+        }
+
+        // Metadata stored on the sensor and in the .cwa file header (URL-encoded, keys as used by OmGui):
+        // _p = subject code (deployment number), _sc = body location (wear position), _sn = subject notes (sensor name + ID)
+        private static string MakeMetadata(string deployment, string position, string sensorName, int deviceId)
+        {
+            string notes = (sensorName != null ? "Sensor " + sensorName + " " : "Sensor ") + deviceId;
+            return "_p=" + Uri.EscapeDataString(deployment)
+                 + "&_sc=" + Uri.EscapeDataString(position)
+                 + "&_sn=" + Uri.EscapeDataString(notes);
+        }
+
+        // Short, human-readable summary of the recording settings, e.g. "100 Hz · ±8 g · Gyro 2000 dps · 7 days"
+        private static string FormatSettings(Configuration config)
+        {
+            string gyro = config.Gyro > 0 ? $"Gyro {config.Gyro} dps" : "Gyro off";
+            int hours = Configuration.DefaultDurationHours;
+            string duration;
+            if (hours % 24 == 0) { duration = (hours / 24 == 1) ? "1 day" : $"{hours / 24} days"; }
+            else { duration = (hours == 1) ? "1 hour" : $"{hours} hours"; }
+            return $"{config.Rate} Hz  \u00B7  \u00B1{config.Range} g  \u00B7  {gyro}  \u00B7  {duration}";
+        }
+
+        // Select a sensor (highlight + blink), ask for confirmation incl. wear position and configure it
+        protected void StartConfigureDevice(int deviceId)
+        {
+            Device device = GetConnectedDevice(deviceId);
+            string name = sensorNames.GetDisplayName(deviceId);
+
+            // Only one sensor at a time
+            if (lastDeviceConfigured >= 0)
+            {
+                configureControl.SetMessage("Please remove sensor " + sensorNames.GetDisplayName(lastDeviceConfigured) + " first.", ConfigureControl.MessageType.MESSAGE_TYPE_ERROR);
+                return;
+            }
+            if (awaitingConfiguration != null)
+            {
+                configureControl.SetMessage("Still configuring sensor " + sensorNames.GetDisplayName(awaitingDeviceId) + ", please wait.", ConfigureControl.MessageType.MESSAGE_TYPE_ERROR);
+                return;
+            }
+            if (device == null) { return; }
+            if (device.State != Device.DeviceState.STATE_CHARGED)
+            {
+                configureControl.SetMessage("Sensor " + name + " is not ready (" + stateGroups[device.State].Label + ").", ConfigureControl.MessageType.MESSAGE_TYPE_ERROR);
+                return;
+            }
+
+            // Next deployment number of this station (only saved once confirmed)
+            int lastNumber = ReadDeploymentCounter();
+            if (lastNumber < 0)
+            {
+                configureControl.SetMessage("ERROR: Cannot read the deployment counter (" + DeploymentCounterFile + ").", ConfigureControl.MessageType.MESSAGE_TYPE_ERROR);
+                return;
+            }
+            int deploymentNumber = lastNumber + 1;
+            if (deploymentNumber > 99999)
+            {
+                configureControl.SetMessage("ERROR: All deployment numbers of station " + StationNumber + " are used.", ConfigureControl.MessageType.MESSAGE_TYPE_ERROR);
+                return;
+            }
+            string deploymentText = FormatDeployment(deploymentNumber);
+
+            // Select: this sensor blinks and is highlighted, all others are greyed out
+            selectedDeviceId = deviceId;
+            Console.WriteLine("SELECT: Sensor " + name + " selected.");
+            RefreshAllDeviceItems();
+
+            // Confirmation dialog: large sensor name, deployment number, wear position, recording settings
+            Configuration configuration = new Configuration();
+            configuration.Start = DateTime.Now;
+            DialogResult result;
+            string selectedPosition;
+            using (var dialog = new ConfirmDeploymentForm(sensorNames.GetName(deviceId), deviceId, deploymentText, FormatSettings(configuration), WEAR_POSITIONS))
+            {
+                result = dialog.ShowDialog(this);
+                selectedPosition = dialog.SelectedPosition;
+            }
+
+            // Deselect (LED back to normal)
+            selectedDeviceId = -1;
+
+            if (result != DialogResult.OK || selectedPosition == null)
+            {
+                Console.WriteLine("SELECT: Configuration of sensor " + name + " cancelled.");
+                configureControl.SetMessage("Cancelled.", ConfigureControl.MessageType.MESSAGE_TYPE_INFO);
+                RefreshAllDeviceItems();
+                return;
+            }
+
+            // The sensor may have been removed or changed while the dialog was open
+            device = GetConnectedDevice(deviceId);
+            if (device == null || device.State != Device.DeviceState.STATE_CHARGED)
+            {
+                configureControl.SetMessage("Sensor " + name + " is no longer ready. Please try again.", ConfigureControl.MessageType.MESSAGE_TYPE_ERROR);
+                RefreshAllDeviceItems();
+                return;
+            }
+
+            // Start = now (when confirmed), deployment number and metadata, all other settings from config.ini
+            configuration.Start = DateTime.Now;
+            configuration.SessionId = MakeSessionId(deploymentNumber);
+            configuration.Metadata = MakeMetadata(deploymentText, selectedPosition, sensorNames.GetName(deviceId), deviceId);
+            if (!configuration.Valid)
+            {
+                configureControl.SetMessage("ERROR: Invalid recording settings in config.ini.", ConfigureControl.MessageType.MESSAGE_TYPE_ERROR);
+                RefreshAllDeviceItems();
+                return;
+            }
+
+            // Save the deployment number first, so it can never be used twice on this station
+            if (!WriteDeploymentCounter(deploymentNumber))
+            {
+                configureControl.SetMessage("ERROR: Could not save the deployment number. The sensor was NOT configured.", ConfigureControl.MessageType.MESSAGE_TYPE_ERROR);
+                RefreshAllDeviceItems();
+                return;
+            }
+
+            // Hand over to the timer, which configures the sensor as soon as possible
+            Console.WriteLine($"SELECT: Deployment {deploymentText}: configuring sensor {name}, position {selectedPosition}: {configuration}");
+            Console.WriteLine($"SELECT: Metadata: {configuration.Metadata}");
+            lastDeviceConfigured = -1;
+            awaitingConfiguration = configuration;
+            awaitingDeviceId = deviceId;
+            awaitingPosition = selectedPosition;
+            RefreshAllDeviceItems();
+        }
 
         private void configureControl_DeviceScanned(object sender, ConfigureControl.ScanEventArgs e)
         {
@@ -1007,6 +1374,9 @@ namespace Deploy
 
         private void pasteToolStripMenuItem_Click(object sender, EventArgs e)
         {
+            // Scanner input is disabled (see MainForm_KeyPress)
+            return;
+
             string text = Clipboard.GetText();
             if (text != null) { text = text.Trim(); }
             if (text == null || text.Length <= 0)
@@ -1234,10 +1604,12 @@ namespace Deploy
                 lastDeviceConfigured = -1;
                 awaitingConfiguration = null;
                 awaitingDeviceId = -1;
+                awaitingPosition = null;
                 selectedDeviceId = -1;
                 configuredDeviceRemoved = true;
                 configureControl.ForgetLastInput();
                 configureControl.SetMessage($"Waiting status reset.", ConfigureControl.MessageType.MESSAGE_TYPE_INFO);
+                RefreshAllDeviceItems();
             }
         }
 

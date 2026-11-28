@@ -44,7 +44,8 @@ namespace DeployLib
 
         public int Duration { get; set; }
 
-        public string Metadata { get { return ""; } }
+        // Metadata written to the sensor (max. 448 characters), e.g. deployment number, wear position, sensor name
+        public string Metadata { get; set; } = "";
 
         public DateTime Start { get; set; }
 

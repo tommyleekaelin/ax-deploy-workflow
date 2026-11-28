@@ -5956,8 +5956,8 @@
             Gets and sets the RegionEndpoint property.  The region constant that 
             determines the endpoint to use.
             
-            Setting this property to null will force the SDK to recaculate the
-            RegionEndpoint value based on App/WebConfig, environment ariables,
+            Setting this property to null will force the SDK to recalculate the
+            RegionEndpoint value based on App/WebConfig, environment variables,
             profile, etc.
             </summary>
         </member>
@@ -5980,6 +5980,11 @@
             If this property is set to true, the client attempts
             to use HTTP protocol, if the target endpoint supports it.
             By default, this property is set to false.
+            </summary>
+        </member>
+        <member name="M:Amazon.Runtime.ClientConfig.DetermineServiceURL">
+            <summary>
+            Given this client configuration, return a string form ofthe service endpoint url.
             </summary>
         </member>
         <member name="P:Amazon.Runtime.ClientConfig.AuthenticationRegion">
@@ -6127,6 +6132,28 @@
             Throws exception if any of the required values are missing/invalid.
             </summary>
         </member>
+        <member name="P:Amazon.Runtime.ClientConfig.CorrectedUtcNow">
+            <summary>
+            Returns the current UTC now after clock correction for this endpoint.
+            </summary>
+        </member>
+        <member name="P:Amazon.Runtime.ClientConfig.ClockOffset">
+            <summary>
+            The calculated clock skew correction for a specific endpoint, if there is one.
+            This field will be set if a service call resulted in an exception
+            and the SDK has determined that there is a difference between local
+            and server times.
+            
+            If <seealso cref="!:CorrectForClockSkew"/> is set to true, this
+            value will still be set to the correction, but it will not be used by the
+            SDK and clock skew errors will not be retried.
+            </summary>
+        </member>
+        <member name="M:Amazon.Runtime.ClientConfig.ValidateTimeout(System.Nullable{System.TimeSpan})">
+            <summary>
+            Throw an exception if the boxed TimeSpan parameter doesn't have a value or is out of range.
+            </summary>
+        </member>
         <member name="M:Amazon.Runtime.ClientConfig.GetTimeoutValue(System.Nullable{System.TimeSpan},System.Nullable{System.TimeSpan})">
             <summary>
             Returns the request timeout value if its value is set, 
@@ -6228,6 +6255,36 @@
             user to (a) remember the specific case and (b) actually type it correctly.
             </summary>
             <returns>The properly cased service constant matching the value</returns>
+        </member>
+        <member name="T:Amazon.Runtime.CorrectClockSkew">
+            <summary>
+            Utility class that stores clock skew information.
+            </summary>
+        </member>
+        <member name="P:Amazon.Runtime.CorrectClockSkew.GlobalClockCorrection">
+            <summary>
+            GlobalClockCorrection should be only set by AWSConfigs.ManualClockCorrection property
+            and is only available to maintain backward compatibilty.  This should override any
+            endpoint specific clockskew correction.
+            </summary>
+        </member>
+        <member name="M:Amazon.Runtime.CorrectClockSkew.GetClockCorrectionForEndpoint(System.String)">
+            <summary>
+            Return clock skew correction value for an endpoint if there is one.
+            
+            AWSConfigs.ManualClockCorrection overrides globally any calculated service endpoint specific
+            clock correction value.
+            </summary>
+            <param name="endpoint">Endpoint should in a form such as "https://s3"</param>
+            <returns>Clock correction value for an endpoint in TimeSpan.  TimeSpan.Zero if no such clock correction is set.</returns>
+        </member>
+        <member name="M:Amazon.Runtime.CorrectClockSkew.GetCorrectedUtcNowForEndpoint(System.String)">
+            <summary>
+            Get clock skew corrected UTC now value.  If ManualClockCorrection is set, 
+            use ManualClockCorrection instead of endpoint specific clock correction value.
+            </summary>
+            <param name="endpoint"></param>
+            <returns></returns>
         </member>
         <member name="T:Amazon.Runtime.CredentialManagement.Internal.CredentialProfilePropertyMapping">
             <summary>
@@ -7204,33 +7261,6 @@
             </summary>
             <returns></returns>
         </member>
-        <member name="T:Amazon.Runtime.InstanceProfileAWSCredentials">
-            <summary>
-            Credentials that are retrieved from the Instance Profile service on an EC2 instance
-            </summary>
-        </member>
-        <member name="P:Amazon.Runtime.InstanceProfileAWSCredentials.Role">
-            <summary>
-            Role for which the credentials are retrieved
-            </summary>
-        </member>
-        <member name="M:Amazon.Runtime.InstanceProfileAWSCredentials.#ctor(System.String)">
-            <summary>
-            Constructs a InstanceProfileAWSCredentials object for specific role
-            </summary>
-            <param name="role">Role to use</param>
-        </member>
-        <member name="M:Amazon.Runtime.InstanceProfileAWSCredentials.#ctor">
-            <summary>
-            Constructs a InstanceProfileAWSCredentials object for the first found role
-            </summary>
-        </member>
-        <member name="M:Amazon.Runtime.InstanceProfileAWSCredentials.GetAvailableRoles">
-            <summary>
-            Retrieves a list of all roles available through current InstanceProfile service
-            </summary>
-            <returns></returns>
-        </member>
         <member name="T:Amazon.Runtime.RefreshingAWSCredentials">
             <summary>
             Abstract class for automatically refreshing AWS credentials
@@ -7377,6 +7407,42 @@
             <summary>
             Returns an instance of ImmutableCredentials for this instance
             </summary>
+            <returns></returns>
+        </member>
+        <member name="T:Amazon.Runtime.InstanceProfileAWSCredentials">
+            <summary>
+            Credentials that are retrieved from the Instance Profile service on an EC2 instance
+            </summary>
+        </member>
+        <member name="P:Amazon.Runtime.InstanceProfileAWSCredentials.Role">
+            <summary>
+            Role for which the credentials are retrieved
+            </summary>
+        </member>
+        <member name="M:Amazon.Runtime.InstanceProfileAWSCredentials.#ctor(System.String)">
+            <summary>
+            Constructs a InstanceProfileAWSCredentials object for specific role
+            </summary>
+            <param name="role">Role to use</param>
+        </member>
+        <member name="M:Amazon.Runtime.InstanceProfileAWSCredentials.#ctor">
+            <summary>
+            Constructs a InstanceProfileAWSCredentials object for the first found role
+            </summary>
+        </member>
+        <member name="M:Amazon.Runtime.InstanceProfileAWSCredentials.GetAvailableRoles">
+            <summary>
+            Retrieves a list of all roles available through current InstanceProfile service
+            </summary>
+            <returns></returns>
+        </member>
+        <member name="M:Amazon.Runtime.InstanceProfileAWSCredentials.IsNullOrWhiteSpace(System.String)">
+            <summary>
+            Return true if string is null or whitespace, false otherwise.
+            We can't use String.IsNullOrWhitespace because it doesn't exist
+            in all frameworks we support.
+            </summary>
+            <param name="s"></param>
             <returns></returns>
         </member>
         <member name="T:Amazon.Runtime.StoredProfileAWSCredentials">
@@ -8167,6 +8233,17 @@
             Throws exception if any of the required values are missing/invalid.
             </summary>
             <exception cref="T:Amazon.Runtime.AmazonClientException">The timeout specified is null.</exception>
+        </member>
+        <member name="P:Amazon.Runtime.IClientConfig.CorrectedUtcNow">
+            <summary>
+            Returns the clock skew adjusted utc now.  This value is affected by AWSConfigs.ManualClockCorrection
+            </summary>
+        </member>
+        <member name="P:Amazon.Runtime.IClientConfig.ClockOffset">
+            <summary>
+            Returns the calculated clock skew value for this config's service endpoint. If AWSConfigs.CorrectForClockSkew is false,
+            this value won't be used to construct service requests.
+            </summary>
         </member>
         <member name="P:Amazon.Runtime.IClientConfig.ProxyHost">
             <summary>
@@ -9340,10 +9417,24 @@
         </member>
         <member name="M:Amazon.Util.AWSSDKUtils.CanonicalizeResourcePath(System.Uri,System.String)">
             <summary>
+            Returns the canonicalized resource path for the service endpoint with single URL encoded path segments.
+            </summary>
+            <param name="endpoint">Endpoint URL for the request</param>
+            <param name="resourcePath">Resource path for the request</param>
+            <remarks>
+            If resourcePath begins or ends with slash, the resulting canonicalized
+            path will follow suit.
+            </remarks>
+            <returns>Canonicalized resource path for the endpoint</returns>
+        </member>
+        <member name="M:Amazon.Util.AWSSDKUtils.CanonicalizeResourcePath(System.Uri,System.String,System.Boolean)">
+            <summary>
             Returns the canonicalized resource path for the service endpoint
             </summary>
             <param name="endpoint">Endpoint URL for the request</param>
             <param name="resourcePath">Resource path for the request</param>
+            <param name="detectPreEncode">If true pre URL encode path segments if necessary.
+            S3 is currently the only service that does not expect pre URL encoded segments.</param>
             <remarks>
             If resourcePath begins or ends with slash, the resulting canonicalized
             path will follow suit.
@@ -9516,10 +9607,7 @@
             <summary>
             Returns DateTime.UtcNow + ManualClockCorrection when
             <seealso cref="P:Amazon.AWSConfigs.ManualClockCorrection"/> is set.
-            Otherwise returns DateTime.UtcNow + ClockOffset when
-            <seealso cref="P:Amazon.AWSConfigs.CorrectForClockSkew"/> is true.
-            This value should be used when constructing requests, as it
-            will represent accurate time w.r.t. AWS servers.
+            This value should be used instead of DateTime.UtcNow to factor in manual clock correction
             </summary>
         </member>
         <member name="M:Amazon.Util.AWSSDKUtils.HasBidiControlCharacters(System.String)">
@@ -9750,6 +9838,10 @@
             More information about EC2 Metadata <see href="http://docs.aws.amazon.com/AWSEC2/latest/UserGuide/AESDG-chapter-instancedata.html"/>
             </para>
             </remarks>
+        </member>
+        <member name="P:Amazon.Util.EC2InstanceMetadata.IsIMDSEnabled">
+            <summary>
+            </summary>
         </member>
         <member name="P:Amazon.Util.EC2InstanceMetadata.AmiId">
             <summary>
@@ -10727,6 +10819,118 @@
             will be used when credentials are obtained for this profile.
             </param>
         </member>
+        <member name="T:Amazon.Util.AWSHttpClient">
+            <summary>
+            AwsHttpClient is a wrapper around HttpClient class of the System.Net.Http library.
+            The wrapper has been added so as to remove System.Net.Http dependencies from the Services
+            and migrate it to a Core level dependecy only. This avoids version clashes when a service 
+            and the Core depends on different versions of the System.Net.Http library. This is a Service 
+            level utility method
+            </summary>
+        </member>
+        <member name="M:Amazon.Util.AWSHttpClient.#ctor">
+            <summary>
+            AWSHttpClient wrapper that is wrapped around
+            HttpClient default wrapper.
+            </summary>
+        </member>
+        <member name="P:Amazon.Util.AWSHttpClient.BaseAddress">
+            <summary>
+            AWSHttpClient BaseAddress property that is wrapper for
+            HttpClient BaseAddress property.
+            </summary>
+        </member>
+        <member name="P:Amazon.Util.AWSHttpClient.Timeout">
+            <summary>
+            AWSHttpClient Timeout property that is wrapper for
+            HttpClient Timeout property.
+            </summary>
+        </member>
+        <member name="P:Amazon.Util.AWSHttpClient.MaxResponseContentBufferSize">
+            <summary>
+            AWSHttpClient MaxResponseContentBufferSize property that is wrapper for
+            HttpClient MaxResponseContentBufferSize property.
+            </summary>
+        </member>
+        <member name="M:Amazon.Util.AWSHttpClient.GetStreamAsync(System.String)">
+            <summary>
+            AWSHttpClient GetStreamAsync that accepts the requester's URI
+            and make a HttpClient.GetStreamAsync call.
+            </summary>
+            <param name="requestUri">Requester Uri</param>
+        </member>
+        <member name="M:Amazon.Util.AWSHttpClient.PutRequestUriAsync(System.String,Amazon.Util.AWSStreamContent,System.Collections.Generic.IDictionary{System.String,System.String})">
+            <summary>
+            Wrapper method that accepts a request uri, stream content and headers and makes a sendAsync call.
+            </summary>
+            <param name="requestUri"></param>
+            <param name="content"></param>
+        </member>
+        <member name="M:Amazon.Util.AWSHttpClient.GetResponseHeadersAsync(System.String,System.String)">
+            <summary>
+            Wrapper for HttpClient's HttpRequestMessage and SendAsync methods.
+            </summary>
+            <param name="httpMethodValue"></param>
+            <param name="url"></param>
+            <returns>Returns response headers information- header name,value and status code</returns>
+        </member>
+        <member name="M:Amazon.Util.AWSHttpClient.Dispose">
+            <summary>
+            Wrapper for HttpClient Dispose.
+            </summary>
+        </member>
+        <member name="M:Amazon.Util.AWSHttpClient.IsHttpInnerException(System.Exception)">
+            <summary>
+            Method that checks if the passed exception is of type
+            HttpRequestException
+            </summary>
+            <param name="exception"></param>
+            <returns></returns>
+        </member>
+        <member name="T:Amazon.Util.AWSStreamContent">
+            <summary>
+            AWSStreamContent is a wrapper for StreamContent class in
+            the System.Net.Http library.The wrapper has been added so as to 
+            remove System.Net.Http dependencies from the Services
+            and migrate it to a Core level dependecy only. This avoids version clashes when a service 
+            and the Core depends on different versions of the System.Net.Http library. This is a Service 
+            level utility method
+            </summary>
+        </member>
+        <member name="M:Amazon.Util.AWSStreamContent.#ctor(System.IO.Stream)">
+            <summary>
+            Wrapper for StreamContent constructor
+            for stream content
+            </summary>
+            <param name="content"></param>
+        </member>
+        <member name="M:Amazon.Util.AWSStreamContent.#ctor(System.IO.Stream,System.Int32)">
+            <summary>
+            Wrapper for StreamContent constructor
+            for stream content and bufferSize
+            </summary>
+            <param name="content"></param>
+            <param name="bufferSize"></param>
+        </member>
+        <member name="M:Amazon.Util.AWSStreamContent.RemoveHttpContentHeader(System.String)">
+            <summary>
+            Wrapper to allow Services to remove StreamContent Headers
+            </summary>
+            <param name="name"></param>
+            <returns></returns>
+        </member>
+        <member name="M:Amazon.Util.AWSStreamContent.AddHttpContentHeader(System.String,System.String)">
+            <summary>
+            Wrapper to allow Services to add StreamContent Headers
+            </summary>
+            <param name="name"></param>
+            <returns></returns>
+        </member>
+        <member name="M:Amazon.Util.AWSStreamContent.Dispose">
+            <summary>
+            Wrapper for StreamContent Dispose.
+            </summary>
+        </member>
         <member name="T:Amazon.AWSConfigs">
             <summary>
             Configuration options that apply to the entire SDK.
@@ -10772,7 +10976,8 @@
         </member>
         <member name="P:Amazon.AWSConfigs.ManualClockCorrection">
             <summary>
-            Manual offset to apply to client clock.
+            Manual offset to apply to client clock.  This is a global setting that overrides 
+            ClockOffset value calculated for all service endpoints.
             </summary>
         </member>
         <member name="P:Amazon.AWSConfigs.CorrectForClockSkew">

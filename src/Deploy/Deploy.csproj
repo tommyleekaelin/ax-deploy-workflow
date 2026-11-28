@@ -87,6 +87,9 @@
     <Compile Include="ConfigureControl.Designer.cs">
       <DependentUpon>ConfigureControl.cs</DependentUpon>
     </Compile>
+    <Compile Include="ConfirmDeploymentForm.cs">
+      <SubType>Form</SubType>
+    </Compile>
     <Compile Include="GlobalSuppressions.cs" />
     <Compile Include="MainForm.cs">
       <SubType>Form</SubType>

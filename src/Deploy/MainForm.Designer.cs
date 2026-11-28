@@ -234,9 +234,8 @@
             // 
             // columnHeaderId
             // 
-            this.columnHeaderId.Text = "ID";
-            this.columnHeaderId.TextAlign = System.Windows.Forms.HorizontalAlignment.Right;
-            this.columnHeaderId.Width = 97;
+            this.columnHeaderId.Text = "Sensor";
+            this.columnHeaderId.Width = 220;
             // 
             // columnHeaderBattery
             // 

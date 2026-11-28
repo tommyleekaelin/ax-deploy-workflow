@@ -36,7 +36,7 @@
             <exception cref="T:System.ArgumentException" />
             <exception cref="T:System.ArgumentNullException" />
         </member>
-        <member name="M:Amazon.S3.AmazonS3Client.Marshall(Amazon.S3.Model.GetPreSignedUrlRequest,System.String,System.String,System.Boolean)">
+        <member name="M:Amazon.S3.AmazonS3Client.Marshall(Amazon.Runtime.IClientConfig,Amazon.S3.Model.GetPreSignedUrlRequest,System.String,System.String,System.Boolean)">
             <summary>
             Marshalls the parameters for a presigned url for a preferred signing protocol.
             </summary>
@@ -9696,6 +9696,12 @@
             Default: true.
             </summary>
         </member>
+        <member name="P:Amazon.S3.Model.PutObjectRequest.UseChunkEncoding">
+            <summary>
+            If this value is set to true then a chunked encoding upload will be used for the request.
+            Default: true.
+            </summary>
+        </member>
         <member name="P:Amazon.S3.Model.PutObjectRequest.BucketName">
             <summary>
             The name of the bucket to contain the object.
@@ -11216,6 +11222,12 @@
             <summary>
             Position in the file specified by FilePath from which to retrieve the content of the part. 
             This field is required when a file path is specified. It is ignored when using the InputStream property.
+            </summary>
+        </member>
+        <member name="P:Amazon.S3.Model.UploadPartRequest.UseChunkEncoding">
+            <summary>
+            If this value is set to true then a chunked encoding upload will be used for the request.
+            Default: true.
             </summary>
         </member>
         <member name="M:Amazon.S3.Model.UploadPartRequest.IsSetFilePosition">
